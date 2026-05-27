@@ -1,0 +1,20 @@
+{
+  "name": "instant-dashboard",
+  "version": "0.1.0",
+  "description": "Generate polished single-file interactive dashboards from tabular data.",
+  "author": {
+    "name": "Local developer"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Instant Dashboard",
+    "shortDescription": "Turn CSV, JSON, or Excel data into a polished interactive HTML dashboard.",
+    "longDescription": "Instant Dashboard gives agents a reusable skill for profiling tabular data and generating beautiful single-file dashboards without a database or persistent server.",
+    "developerName": "Local developer",
+    "category": "Productivity",
+    "capabilities": [
+      "skills"
+    ],
+    "defaultPrompt": "Create an interactive dashboard from my dataset."
+  }
+}

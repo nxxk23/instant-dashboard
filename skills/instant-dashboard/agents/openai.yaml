@@ -1,0 +1,3 @@
+display_name: Instant Dashboard
+short_description: Turn tabular data into a polished interactive HTML dashboard.
+default_prompt: Create an interactive dashboard from my dataset.

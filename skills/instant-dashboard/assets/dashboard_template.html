@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>__TITLE__</title>
+  <style>__CSS__</style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">ID</div>
+        <div>
+          <h1>Instant Dashboard</h1>
+          <p id="datasetName"></p>
+        </div>
+      </div>
+
+      <section class="section">
+        <h2>Dataset</h2>
+        <div class="metric-grid">
+          <div class="metric"><span>Rows</span><b id="rowMetric">0</b></div>
+          <div class="metric"><span>Columns</span><b id="columnMetric">0</b></div>
+          <div class="metric"><span>Missing</span><b id="missingMetric">0</b></div>
+          <div class="metric"><span>Charts</span><b id="chartMetric">0</b></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Columns</h2>
+        <div class="column-list" id="columnList"></div>
+      </section>
+
+      <section class="section">
+        <h2>Insights</h2>
+        <div class="insight-list" id="insightList"></div>
+      </section>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="title-row">
+          <div>
+            <h1 id="dashboardTitle"></h1>
+            <p id="dashboardSubtitle"></p>
+          </div>
+          <button id="resetFilters">Reset filters</button>
+        </div>
+        <nav class="tabs">
+          <button class="tab active" data-tab="dashboard">Dashboard</button>
+          <button class="tab" data-tab="data">Data</button>
+          <button class="tab" data-tab="profile">Profile</button>
+        </nav>
+      </header>
+
+      <section class="panel active" id="dashboardPanel">
+        <div class="filter-grid" id="filterGrid"></div>
+        <div class="chart-grid" id="chartGrid"></div>
+      </section>
+
+      <section class="panel" id="dataPanel">
+        <div class="toolbar">
+          <input class="search" id="tableSearch" placeholder="Search rows">
+          <span class="row-count" id="visibleRows"></span>
+        </div>
+        <div class="table-wrap"><div class="table-scroll"><table id="dataTable"></table></div></div>
+      </section>
+
+      <section class="panel" id="profilePanel">
+        <div class="profile-grid" id="profileGrid"></div>
+      </section>
+    </main>
+  </div>
+  <div class="tooltip" id="tooltip"></div>
+  <script id="dashboard-data" type="application/json">__DATA__</script>
+  <script>
+  const state = {
+    payload: JSON.parse(document.getElementById('dashboard-data').textContent),
+    filters: {},
+    search: '',
+    sort: { column: null, dir: 1 }
+  };
+
+  const fmt = new Intl.NumberFormat();
+  const qs = (s, root = document) => root.querySelector(s);
+  const qsa = (s, root = document) => [...root.querySelectorAll(s)];
+  const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const asNumber = value => Number.isFinite(Number(value)) ? Number(value) : null;
+
+  function init() {
+    const { meta, profile, charts } = state.payload;
+    qs('#datasetName').textContent = meta.filename;
+    qs('#dashboardTitle').textContent = meta.title;
+    qs('#dashboardSubtitle').textContent = `${fmt.format(meta.rows)} rows, ${fmt.format(meta.columns)} columns`;
+    qs('#rowMetric').textContent = fmt.format(meta.rows);
+    qs('#columnMetric').textContent = fmt.format(meta.columns);
+    qs('#missingMetric').textContent = fmt.format(meta.missing_cells);
+    qs('#chartMetric').textContent = fmt.format(charts.length);
+    renderColumns(profile.columns);
+    renderInsights(profile.insights);
+    renderFilters(profile.columns);
+    bindTabs();
+    bindSearch();
+    qs('#resetFilters').addEventListener('click', () => {
+      state.filters = {};
+      qsa('[data-filter]').forEach(el => el.value = '');
+      renderAll();
+    });
+    renderAll();
+  }
+
+  function bindTabs() {
+    qsa('.tab').forEach(tab => tab.addEventListener('click', () => {
+      qsa('.tab').forEach(t => t.classList.remove('active'));
+      qsa('.panel').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      qs(`#${tab.dataset.tab}Panel`).classList.add('active');
+    }));
+  }
+
+  function bindSearch() {
+    qs('#tableSearch').addEventListener('input', event => {
+      state.search = event.target.value.toLowerCase();
+      renderTable(filteredRows());
+    });
+  }
+
+  function renderColumns(columns) {
+    qs('#columnList').innerHTML = columns.map(col => `
+      <div class="column-item" title="${escapeHtml(col.name)}">
+        <span class="column-name">${escapeHtml(col.name)}</span>
+        <span class="type-pill">${escapeHtml(col.type)}</span>
+      </div>
+    `).join('');
+  }
+
+  function renderInsights(insights) {
+    qs('#insightList').innerHTML = insights.length ? insights.map(item => `
+      <div class="insight"><small>${escapeHtml(item.kind)}</small>${escapeHtml(item.text)}</div>
+    `).join('') : '<div class="insight">No notable automatic insights found.</div>';
+  }
+
+  function renderFilters(columns) {
+    const filterable = columns.filter(col => col.type === 'category' && col.top_values.length > 1).slice(0, 8);
+    qs('#filterGrid').innerHTML = filterable.map(col => `
+      <div class="filter-card">
+        <label>${escapeHtml(col.name)}</label>
+        <select data-filter="${escapeHtml(col.name)}">
+          <option value="">All</option>
+          ${col.top_values.slice(0, 30).map(v => `<option value="${escapeHtml(v.value)}">${escapeHtml(v.value)} (${fmt.format(v.count)})</option>`).join('')}
+        </select>
+      </div>
+    `).join('');
+    qsa('[data-filter]').forEach(select => select.addEventListener('change', event => {
+      const column = event.target.dataset.filter;
+      if (event.target.value) state.filters[column] = event.target.value;
+      else delete state.filters[column];
+      renderAll();
+    }));
+  }
+
+  function filteredRows() {
+    const rows = state.payload.rows;
+    return rows.filter(row => {
+      for (const [column, value] of Object.entries(state.filters)) {
+        if (String(row[column] ?? '') !== value) return false;
+      }
+      if (!state.search) return true;
+      return Object.values(row).some(value => String(value ?? '').toLowerCase().includes(state.search));
+    });
+  }
+
+  function renderAll() {
+    const rows = filteredRows();
+    renderCharts(rows);
+    renderTable(rows);
+    renderProfiles();
+  }
+
+  function renderCharts(rows) {
+    const grid = qs('#chartGrid');
+    if (!state.payload.charts.length) {
+      grid.innerHTML = '<div class="empty">No chartable columns were detected.</div>';
+      return;
+    }
+    grid.innerHTML = state.payload.charts.map((chart, index) => `
+      <article class="chart-card">
+        <div class="chart-head">
+          <div><h3>${escapeHtml(chart.title)}</h3><p>${escapeHtml(chart.subtitle)}</p></div>
+          <span class="chart-kind">${escapeHtml(chart.kind)}</span>
+        </div>
+        <svg class="chart" id="chart-${index}" viewBox="0 0 720 300" preserveAspectRatio="none"></svg>
+      </article>
+    `).join('');
+    state.payload.charts.forEach((chart, index) => drawChart(qs(`#chart-${index}`), chart, rows));
+  }
+
+  function drawChart(svg, chart, rows) {
+    if (chart.kind === 'bar') return drawBar(svg, chart, rows);
+    if (chart.kind === 'line') return drawLine(svg, chart, rows);
+    if (chart.kind === 'scatter') return drawScatter(svg, chart, rows);
+    if (chart.kind === 'histogram') return drawHistogram(svg, chart, rows);
+  }
+
+  function bounds(values) {
+    const nums = values.map(asNumber).filter(v => v !== null);
+    if (!nums.length) return [0, 1];
+    let min = Math.min(...nums), max = Math.max(...nums);
+    if (min === max) { min -= 1; max += 1; }
+    return [min, max];
+  }
+
+  function scale(value, min, max, outMin, outMax) {
+    return outMin + ((value - min) / (max - min)) * (outMax - outMin);
+  }
+
+  function drawBar(svg, chart, rows) {
+    const grouped = new Map();
+    rows.forEach(row => {
+      const key = String(row[chart.x] ?? 'Missing');
+      const value = chart.y ? asNumber(row[chart.y]) : 1;
+      if (value !== null) grouped.set(key, (grouped.get(key) || 0) + value);
+    });
+    const data = [...grouped.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14);
+    const max = Math.max(1, ...data.map(d => d[1]));
+    const left = 54, right = 18, top = 18, bottom = 58;
+    const width = 720 - left - right, height = 300 - top - bottom;
+    const barW = width / Math.max(1, data.length) - 6;
+    svg.innerHTML = axis(left, top, width, height);
+    data.forEach(([name, value], i) => {
+      const x = left + i * (width / data.length) + 3;
+      const h = scale(value, 0, max, 0, height);
+      const y = top + height - h;
+      svg.insertAdjacentHTML('beforeend', `<rect class="bar" x="${x}" y="${y}" width="${barW}" height="${h}" rx="3" data-tip="${escapeHtml(name)}: ${fmt.format(value)}"></rect>`);
+      svg.insertAdjacentHTML('beforeend', `<text x="${x + barW / 2}" y="286" text-anchor="middle" font-size="10" fill="#657083">${escapeHtml(short(name, 12))}</text>`);
+    });
+    attachTips(svg);
+  }
+
+  function drawLine(svg, chart, rows) {
+    const points = rows.map(row => ({ x: Date.parse(row[chart.x]), y: asNumber(row[chart.y]) }))
+      .filter(p => Number.isFinite(p.x) && p.y !== null)
+      .sort((a, b) => a.x - b.x);
+    const left = 54, top = 18, width = 648, height = 224;
+    if (points.length < 2) { svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" fill="#657083">Not enough data</text>'; return; }
+    const [minX, maxX] = bounds(points.map(p => p.x));
+    const [minY, maxY] = bounds(points.map(p => p.y));
+    const d = points.map((p, i) => `${i ? 'L' : 'M'}${scale(p.x, minX, maxX, left, left + width).toFixed(1)},${scale(p.y, minY, maxY, top + height, top).toFixed(1)}`).join(' ');
+    svg.innerHTML = axis(left, top, width, height) + `<path class="line" d="${d}"></path>`;
+  }
+
+  function drawScatter(svg, chart, rows) {
+    const points = rows.map(row => ({ x: asNumber(row[chart.x]), y: asNumber(row[chart.y]) }))
+      .filter(p => p.x !== null && p.y !== null).slice(0, 900);
+    const left = 54, top = 18, width = 648, height = 224;
+    const [minX, maxX] = bounds(points.map(p => p.x));
+    const [minY, maxY] = bounds(points.map(p => p.y));
+    svg.innerHTML = axis(left, top, width, height);
+    points.forEach(p => {
+      const x = scale(p.x, minX, maxX, left, left + width);
+      const y = scale(p.y, minY, maxY, top + height, top);
+      svg.insertAdjacentHTML('beforeend', `<circle class="point" cx="${x}" cy="${y}" r="3" data-tip="${fmt.format(p.x)}, ${fmt.format(p.y)}"></circle>`);
+    });
+    attachTips(svg);
+  }
+
+  function drawHistogram(svg, chart, rows) {
+    const values = rows.map(row => asNumber(row[chart.x])).filter(v => v !== null);
+    const [min, max] = bounds(values);
+    const buckets = Array.from({ length: 12 }, (_, i) => ({ start: min + (i * (max - min) / 12), count: 0 }));
+    values.forEach(value => buckets[Math.min(11, Math.floor((value - min) / (max - min) * 12))].count++);
+    const left = 54, top = 18, width = 648, height = 224;
+    const maxCount = Math.max(1, ...buckets.map(b => b.count));
+    svg.innerHTML = axis(left, top, width, height);
+    buckets.forEach((bucket, i) => {
+      const x = left + i * (width / 12) + 2;
+      const h = scale(bucket.count, 0, maxCount, 0, height);
+      svg.insertAdjacentHTML('beforeend', `<rect class="hist" x="${x}" y="${top + height - h}" width="${width / 12 - 4}" height="${h}" rx="3" data-tip="${fmt.format(bucket.start)}: ${fmt.format(bucket.count)}"></rect>`);
+    });
+    attachTips(svg);
+  }
+
+  function axis(left, top, width, height) {
+    return `<g class="axis"><line x1="${left}" y1="${top + height}" x2="${left + width}" y2="${top + height}"></line><line x1="${left}" y1="${top}" x2="${left}" y2="${top + height}"></line></g>`;
+  }
+
+  function renderTable(rows) {
+    const table = qs('#dataTable');
+    const columns = state.payload.profile.columns.map(c => c.name);
+    let displayRows = rows;
+    if (state.search) {
+      displayRows = displayRows.filter(row => Object.values(row).some(value => String(value ?? '').toLowerCase().includes(state.search)));
+    }
+    if (state.sort.column) {
+      const { column, dir } = state.sort;
+      displayRows = [...displayRows].sort((a, b) => String(a[column] ?? '').localeCompare(String(b[column] ?? ''), undefined, { numeric: true }) * dir);
+    }
+    qs('#visibleRows').textContent = `${fmt.format(displayRows.length)} visible rows`;
+    table.innerHTML = `<thead><tr>${columns.map(c => `<th data-sort="${escapeHtml(c)}">${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>${displayRows.slice(0, 1200).map(row => `<tr>${columns.map(c => `<td title="${escapeHtml(row[c])}">${escapeHtml(row[c])}</td>`).join('')}</tr>`).join('')}</tbody>`;
+    qsa('[data-sort]', table).forEach(th => th.addEventListener('click', () => {
+      if (state.sort.column === th.dataset.sort) state.sort.dir *= -1;
+      else state.sort = { column: th.dataset.sort, dir: 1 };
+      renderTable(filteredRows());
+    }));
+  }
+
+  function renderProfiles() {
+    qs('#profileGrid').innerHTML = state.payload.profile.columns.map(col => `
+      <article class="profile-card">
+        <h3>${escapeHtml(col.name)}</h3>
+        <div class="profile-meta">
+          <div><span>Type</span><b>${escapeHtml(col.type)}</b></div>
+          <div><span>Missing</span><b>${fmt.format(col.missing)}</b></div>
+          <div><span>Unique</span><b>${fmt.format(col.unique)}</b></div>
+          ${col.min !== null ? `<div><span>Min</span><b>${escapeHtml(col.min)}</b></div>` : ''}
+          ${col.max !== null ? `<div><span>Max</span><b>${escapeHtml(col.max)}</b></div>` : ''}
+          ${col.mean !== null ? `<div><span>Mean</span><b>${fmt.format(col.mean)}</b></div>` : ''}
+        </div>
+      </article>
+    `).join('');
+  }
+
+  function attachTips(svg) {
+    const tip = qs('#tooltip');
+    qsa('[data-tip]', svg).forEach(node => {
+      node.addEventListener('mousemove', event => {
+        tip.textContent = node.dataset.tip;
+        tip.style.left = event.clientX + 'px';
+        tip.style.top = event.clientY + 'px';
+        tip.style.display = 'block';
+      });
+      node.addEventListener('mouseleave', () => tip.style.display = 'none');
+    });
+  }
+
+  function short(text, limit) {
+    text = String(text ?? '');
+    return text.length > limit ? text.slice(0, limit - 3) + '...' : text;
+  }
+
+  init();
+  </script>
+</body>
+</html>
