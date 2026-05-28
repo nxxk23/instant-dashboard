@@ -26,6 +26,17 @@ bash {baseDir}/run.sh --input INPUT_FILE
 
 The output is a self-contained `.html` file that can be opened directly.
 
+For OpenClaw inbound media attachments, pass either the real inbound file path,
+the `media://inbound/...` URI, or the filename/path shown in the message:
+
+```bash
+bash {baseDir}/run.sh --input media://inbound/file.csv
+bash {baseDir}/run.sh --input file.csv
+```
+
+If the exact input path does not exist, `run.sh` automatically looks for the
+same basename in `~/.openclaw/media/inbound/`.
+
 For follow-up analytical questions, use the source data or a compact profile:
 
 ```bash
@@ -49,7 +60,7 @@ This creates:
 Then OpenClaw agents can call:
 
 ```bash
-bash ~/.openclaw/skills/instant-dashboard/run.sh --input /path/to/data.csv
+bash ~/.openclaw/skills/instant-dashboard.skill/run.sh --input /path/to/data.csv
 ```
 
 The dashboard is written to `~/.openclaw/media/outbound/` by default.

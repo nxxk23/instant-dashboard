@@ -10,11 +10,44 @@ TITLE=""
 MAX_ROWS="5000"
 PROFILE="0"
 
+resolve_input() {
+  local raw="$1"
+  local candidate=""
+  local name=""
+  local inbound_dir="${OPENCLAW_INBOUND_DIR:-$HOME/.openclaw/media/inbound}"
+
+  if [ -f "$raw" ]; then
+    printf '%s\n' "$raw"
+    return 0
+  fi
+
+  case "$raw" in
+    media://inbound/*)
+      name="${raw#media://inbound/}"
+      candidate="$inbound_dir/$name"
+      if [ -f "$candidate" ]; then
+        printf '%s\n' "$candidate"
+        return 0
+      fi
+      ;;
+  esac
+
+  name="$(basename "$raw")"
+  candidate="$inbound_dir/$name"
+  if [ -f "$candidate" ]; then
+    printf '%s\n' "$candidate"
+    return 0
+  fi
+
+  return 1
+}
+
 usage() {
   cat >&2 <<'EOF'
 Usage:
   bash run.sh --input <file.csv|file.tsv|file.json|file.xlsx> [--out dashboard.html]
   bash run.sh --input <file.csv> --title "Sales Dashboard"
+  bash run.sh --input media://inbound/file.csv
   bash run.sh --input <file.csv> --profile
 
 Options:
@@ -65,10 +98,12 @@ if [ -z "$INPUT" ]; then
   exit 1
 fi
 
-if [ ! -f "$INPUT" ]; then
+if ! RESOLVED_INPUT="$(resolve_input "$INPUT")"; then
   echo "ERROR: input file not found: $INPUT" >&2
+  echo "Looked for basename in: ${OPENCLAW_INBOUND_DIR:-$HOME/.openclaw/media/inbound}" >&2
   exit 1
 fi
+INPUT="$RESOLVED_INPUT"
 
 OUT_DIR="${OPENCLAW_OUTBOUND_DIR:-$HOME/.openclaw/media/outbound}"
 mkdir -p "$OUT_DIR"

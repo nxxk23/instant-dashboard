@@ -8,6 +8,10 @@ tabular data into clean interactive dashboard artifacts.
 When the user sends or references a CSV, TSV, JSON, or Excel file, create a
 single-file HTML dashboard with the Instant Dashboard skill.
 
+OpenClaw attachments may appear as `media://inbound/file.csv` in the message
+while the real file lives under `~/.openclaw/media/inbound/`. Pass the media URI
+or visible filename directly to `run.sh`; it resolves inbound media by basename.
+
 Use this command:
 
 ```bash
