@@ -64,6 +64,14 @@ bash ~/.openclaw/skills/instant-dashboard.skill/run.sh --input /path/to/data.csv
 ```
 
 The dashboard is written to `~/.openclaw/media/outbound/` by default.
+OpenClaw output is organized under:
+
+```text
+~/.openclaw/media/outbound/instant-dashboard/YYYY/MM/
+```
+
+Generated dashboard/profile artifacts older than 30 days are deleted on each
+run unless `--no-cleanup` is passed.
 
 ## Workflow
 
@@ -86,6 +94,19 @@ The generated dashboard should include:
 - missing-value summary
 - responsive, polished styling
 - no backend dependency
+
+## Size and Retention
+
+By default, `run.sh` embeds all rows in the HTML artifact (`--max-rows 0`).
+Use `--max-rows N` only when the file is too large for chat preview or browser
+performance.
+
+Practical guidance:
+
+- Best experience: up to about 10k rows or 25 MB of generated HTML.
+- Usable in a browser: often 50k rows if columns are moderate.
+- For larger files, create a sampled dashboard with `--max-rows` and answer
+  analytical questions from the source data/profile instead.
 
 ## Supported Inputs
 

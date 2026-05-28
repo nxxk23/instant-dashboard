@@ -7,8 +7,10 @@ SKILL_DIR="$(cd "$(dirname "$0")" && pwd)"
 INPUT=""
 OUT=""
 TITLE=""
-MAX_ROWS="5000"
+MAX_ROWS="0"
 PROFILE="0"
+RETAIN_DAYS="${INSTANT_DASHBOARD_RETAIN_DAYS:-30}"
+CLEANUP="1"
 
 resolve_input() {
   local raw="$1"
@@ -52,9 +54,13 @@ Usage:
 
 Options:
   --input     Source dataset path. Required.
-  --out       Output HTML or JSON path. Defaults to ~/.openclaw/media/outbound.
+  --out       Output HTML or JSON path. Defaults to ~/.openclaw/media/outbound/instant-dashboard/YYYY/MM.
   --title     Dashboard title.
-  --max-rows  Maximum rows embedded in HTML. Default: 5000.
+  --max-rows  Maximum rows embedded in HTML. 0 means all rows. Default: 0.
+  --retain-days
+              Delete generated dashboards/profiles older than this many days. Default: 30.
+  --no-cleanup
+              Skip retention cleanup for this run.
   --profile   Write a JSON data profile instead of dashboard HTML.
 EOF
 }
@@ -76,6 +82,14 @@ while [ $# -gt 0 ]; do
     --max-rows)
       MAX_ROWS="${2:-}"
       shift 2
+      ;;
+    --retain-days)
+      RETAIN_DAYS="${2:-}"
+      shift 2
+      ;;
+    --no-cleanup)
+      CLEANUP="0"
+      shift
       ;;
     --profile)
       PROFILE="1"
@@ -105,8 +119,13 @@ if ! RESOLVED_INPUT="$(resolve_input "$INPUT")"; then
 fi
 INPUT="$RESOLVED_INPUT"
 
-OUT_DIR="${OPENCLAW_OUTBOUND_DIR:-$HOME/.openclaw/media/outbound}"
+OUT_ROOT="${OPENCLAW_OUTBOUND_DIR:-$HOME/.openclaw/media/outbound}/instant-dashboard"
+OUT_DIR="$OUT_ROOT/$(date +%Y)/$(date +%m)"
 mkdir -p "$OUT_DIR"
+
+if [ "$CLEANUP" = "1" ]; then
+  find "$OUT_ROOT" -type f \( -name '*-dashboard-*.html' -o -name '*-profile-*.json' \) -mtime +"$RETAIN_DAYS" -delete 2>/dev/null || true
+fi
 
 BASE="$(basename "$INPUT")"
 BASE="${BASE%.*}"
@@ -127,7 +146,7 @@ else
   if [ -n "$TITLE" ]; then
     CMD+=(--title "$TITLE")
   fi
-  "${CMD[@]}"
+  "${CMD[@]}" >/dev/null
 fi
 
 echo "$OUT"

@@ -15,9 +15,13 @@ BASE_DIR = Path(__file__).resolve().parents[1]
 ASSETS_DIR = BASE_DIR / "assets"
 
 
+def limit_rows(rows: list[dict[str, Any]], max_rows: int) -> list[dict[str, Any]]:
+    return rows if max_rows <= 0 else rows[:max_rows]
+
+
 def clean_rows(rows: list[dict[str, Any]], columns: list[str], max_rows: int) -> list[dict[str, Any]]:
     cleaned: list[dict[str, Any]] = []
-    for row in rows[:max_rows]:
+    for row in limit_rows(rows, max_rows):
         item: dict[str, Any] = {}
         for column in columns:
             value = row.get(column)
@@ -138,7 +142,7 @@ def render_chart_grid(charts: list[dict[str, Any]]) -> str:
         '<article class="chart-card">'
         '<div class="chart-head"><div><h3>{title}</h3><p>{subtitle}</p></div>'
         '<span class="chart-kind">{kind}</span></div>'
-        '<div class="empty">Interactive chart loads when scripts are allowed.</div>'
+        '<div class="empty">Open this HTML file directly in a browser to use the interactive chart.</div>'
         '</article>'.format(
             title=escape_html(chart["title"]),
             subtitle=escape_html(chart["subtitle"]),
@@ -148,7 +152,7 @@ def render_chart_grid(charts: list[dict[str, Any]]) -> str:
     )
 
 
-def render_preview_table(rows: list[dict[str, Any]], columns: list[str], limit: int = 50) -> str:
+def render_preview_table(rows: list[dict[str, Any]], columns: list[str]) -> str:
     if not rows:
         return "<tbody><tr><td>No rows found.</td></tr></tbody>"
     header = "".join(f"<th>{escape_html(column)}</th>" for column in columns)
@@ -156,7 +160,7 @@ def render_preview_table(rows: list[dict[str, Any]], columns: list[str], limit: 
         "<tr>{cells}</tr>".format(
             cells="".join(f"<td>{escape_html(row.get(column, ''))}</td>" for column in columns)
         )
-        for row in rows[:limit]
+        for row in rows
     )
     return f"<thead><tr>{header}</tr></thead><tbody>{body}</tbody>"
 
@@ -164,7 +168,7 @@ def render_preview_table(rows: list[dict[str, Any]], columns: list[str], limit: 
 def render_dashboard(input_path: Path, output_path: Path, title: str | None, max_rows: int) -> None:
     rows, headers = load_rows(input_path)
     columns = headers or sorted({key for row in rows for key in row.keys()})
-    profile = profile_file(input_path, max_rows=max_rows)
+    profile = profile_file(input_path, max_rows=max_rows if max_rows > 0 else None)
     profile["meta"]["title"] = title or input_path.stem.replace("_", " ").replace("-", " ").title()
     cleaned_rows = clean_rows(rows, columns, max_rows)
     charts = recommend_charts(profile["columns"])
@@ -215,7 +219,7 @@ def main() -> None:
     parser.add_argument("input", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--title")
-    parser.add_argument("--max-rows", type=int, default=5000, help="Maximum rows embedded into the HTML artifact.")
+    parser.add_argument("--max-rows", type=int, default=0, help="Maximum rows embedded into the HTML artifact. 0 means all rows.")
     args = parser.parse_args()
 
     render_dashboard(args.input, args.out, args.title, args.max_rows)
