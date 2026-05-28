@@ -13,28 +13,28 @@
         <div class="brand-mark">ID</div>
         <div>
           <h1>Instant Dashboard</h1>
-          <p id="datasetName"></p>
+          <p id="datasetName">__DATASET_NAME__</p>
         </div>
       </div>
 
       <section class="section">
         <h2>Dataset</h2>
         <div class="metric-grid">
-          <div class="metric"><span>Rows</span><b id="rowMetric">0</b></div>
-          <div class="metric"><span>Columns</span><b id="columnMetric">0</b></div>
-          <div class="metric"><span>Missing</span><b id="missingMetric">0</b></div>
-          <div class="metric"><span>Charts</span><b id="chartMetric">0</b></div>
+          <div class="metric"><span>Rows</span><b id="rowMetric">__ROW_COUNT__</b></div>
+          <div class="metric"><span>Columns</span><b id="columnMetric">__COLUMN_COUNT__</b></div>
+          <div class="metric"><span>Missing</span><b id="missingMetric">__MISSING_COUNT__</b></div>
+          <div class="metric"><span>Charts</span><b id="chartMetric">__CHART_COUNT__</b></div>
         </div>
       </section>
 
       <section class="section">
         <h2>Columns</h2>
-        <div class="column-list" id="columnList"></div>
+        <div class="column-list" id="columnList">__COLUMN_LIST__</div>
       </section>
 
       <section class="section">
         <h2>Insights</h2>
-        <div class="insight-list" id="insightList"></div>
+        <div class="insight-list" id="insightList">__INSIGHT_LIST__</div>
       </section>
     </aside>
 
@@ -42,8 +42,8 @@
       <header class="topbar">
         <div class="title-row">
           <div>
-            <h1 id="dashboardTitle"></h1>
-            <p id="dashboardSubtitle"></p>
+            <h1 id="dashboardTitle">__DASHBOARD_TITLE__</h1>
+            <p id="dashboardSubtitle">__DASHBOARD_SUBTITLE__</p>
           </div>
           <button id="resetFilters">Reset filters</button>
         </div>
@@ -55,8 +55,14 @@
       </header>
 
       <section class="panel active" id="dashboardPanel">
-        <div class="filter-grid" id="filterGrid"></div>
-        <div class="chart-grid" id="chartGrid"></div>
+        <div class="filter-grid" id="filterGrid">__FILTER_GRID__</div>
+        <div class="chart-grid" id="chartGrid">__CHART_GRID__</div>
+        <article class="fallback-preview">
+          <div class="chart-head">
+            <div><h3>Data preview</h3><p>First rows embedded in the dashboard file</p></div>
+          </div>
+          <div class="table-wrap"><div class="table-scroll"><table>__PREVIEW_TABLE__</table></div></div>
+        </article>
       </section>
 
       <section class="panel" id="dataPanel">

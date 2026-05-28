@@ -82,24 +82,118 @@ def recommend_charts(columns: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return charts[:6]
 
 
+def format_number(value: Any) -> str:
+    if isinstance(value, int):
+        return f"{value:,}"
+    if isinstance(value, float):
+        return f"{value:,.2f}".rstrip("0").rstrip(".")
+    return str(value)
+
+
+def render_column_list(columns: list[dict[str, Any]]) -> str:
+    return "".join(
+        '<div class="column-item" title="{name}">'
+        '<span class="column-name">{name}</span>'
+        '<span class="type-pill">{type}</span>'
+        '</div>'.format(name=escape_html(col["name"]), type=escape_html(col["type"]))
+        for col in columns
+    )
+
+
+def render_insights(insights: list[dict[str, str]]) -> str:
+    if not insights:
+        return '<div class="insight">No notable automatic insights found.</div>'
+    return "".join(
+        '<div class="insight"><small>{kind}</small>{text}</div>'.format(
+            kind=escape_html(item["kind"]),
+            text=escape_html(item["text"]),
+        )
+        for item in insights
+    )
+
+
+def render_filter_grid(columns: list[dict[str, Any]]) -> str:
+    cards = []
+    for col in [c for c in columns if c["type"] == "category" and len(c["top_values"]) > 1][:8]:
+        options = '<option value="">All</option>' + "".join(
+            '<option value="{value}">{value} ({count})</option>'.format(
+                value=escape_html(item["value"]),
+                count=format_number(item["count"]),
+            )
+            for item in col["top_values"][:30]
+        )
+        cards.append(
+            '<div class="filter-card"><label>{name}</label><select data-filter="{name}">{options}</select></div>'.format(
+                name=escape_html(col["name"]),
+                options=options,
+            )
+        )
+    return "".join(cards)
+
+
+def render_chart_grid(charts: list[dict[str, Any]]) -> str:
+    if not charts:
+        return '<div class="empty">No chartable columns were detected.</div>'
+    return "".join(
+        '<article class="chart-card">'
+        '<div class="chart-head"><div><h3>{title}</h3><p>{subtitle}</p></div>'
+        '<span class="chart-kind">{kind}</span></div>'
+        '<div class="empty">Interactive chart loads when scripts are allowed.</div>'
+        '</article>'.format(
+            title=escape_html(chart["title"]),
+            subtitle=escape_html(chart["subtitle"]),
+            kind=escape_html(chart["kind"]),
+        )
+        for chart in charts
+    )
+
+
+def render_preview_table(rows: list[dict[str, Any]], columns: list[str], limit: int = 50) -> str:
+    if not rows:
+        return "<tbody><tr><td>No rows found.</td></tr></tbody>"
+    header = "".join(f"<th>{escape_html(column)}</th>" for column in columns)
+    body = "".join(
+        "<tr>{cells}</tr>".format(
+            cells="".join(f"<td>{escape_html(row.get(column, ''))}</td>" for column in columns)
+        )
+        for row in rows[:limit]
+    )
+    return f"<thead><tr>{header}</tr></thead><tbody>{body}</tbody>"
+
+
 def render_dashboard(input_path: Path, output_path: Path, title: str | None, max_rows: int) -> None:
     rows, headers = load_rows(input_path)
     columns = headers or sorted({key for row in rows for key in row.keys()})
     profile = profile_file(input_path, max_rows=max_rows)
     profile["meta"]["title"] = title or input_path.stem.replace("_", " ").replace("-", " ").title()
+    cleaned_rows = clean_rows(rows, columns, max_rows)
+    charts = recommend_charts(profile["columns"])
     payload = {
         "meta": profile["meta"],
         "profile": {"columns": profile["columns"], "insights": profile["insights"]},
-        "charts": recommend_charts(profile["columns"]),
-        "rows": clean_rows(rows, columns, max_rows),
+        "charts": charts,
+        "rows": cleaned_rows,
     }
 
     template = (ASSETS_DIR / "dashboard_template.html").read_text(encoding="utf-8")
     css = (ASSETS_DIR / "theme.css").read_text(encoding="utf-8")
+    subtitle = f"{format_number(profile['meta']['rows'])} rows, {format_number(profile['meta']['columns'])} columns"
     html = (
         template
         .replace("__TITLE__", escape_html(payload["meta"]["title"]))
         .replace("__CSS__", css)
+        .replace("__DATASET_NAME__", escape_html(profile["meta"]["filename"]))
+        .replace("__ROW_COUNT__", format_number(profile["meta"]["rows"]))
+        .replace("__COLUMN_COUNT__", format_number(profile["meta"]["columns"]))
+        .replace("__MISSING_COUNT__", format_number(profile["meta"]["missing_cells"]))
+        .replace("__CHART_COUNT__", format_number(len(charts)))
+        .replace("__COLUMN_LIST__", render_column_list(profile["columns"]))
+        .replace("__INSIGHT_LIST__", render_insights(profile["insights"]))
+        .replace("__DASHBOARD_TITLE__", escape_html(payload["meta"]["title"]))
+        .replace("__DASHBOARD_SUBTITLE__", escape_html(subtitle))
+        .replace("__FILTER_GRID__", render_filter_grid(profile["columns"]))
+        .replace("__CHART_GRID__", render_chart_grid(charts))
+        .replace("__PREVIEW_TABLE__", render_preview_table(cleaned_rows, columns))
         .replace("__DATA__", json.dumps(payload, ensure_ascii=False).replace("</", "<\\/"))
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
